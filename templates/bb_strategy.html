@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BB Strategy</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', sans-serif; background: #0f1117; color: #e0e0e0; }
+.header { background: #1a1d27; padding: 16px 24px; border-bottom: 1px solid #2a2d3e;
+          display: flex; align-items: center; gap: 12px; }
+.header h1 { font-size: 18px; color: #a78bfa; }
+.header .sub { font-size: 12px; color: #6b7280; }
+.tabs { display: flex; gap: 4px; padding: 16px 24px 0; background: #1a1d27; }
+.tab { padding: 8px 22px; border-radius: 6px 6px 0 0; cursor: pointer; font-size: 13px;
+       background: #2a2d3e; color: #9ca3af; border: 1px solid #2a2d3e; border-bottom: none;
+       transition: all .15s; }
+.tab:hover { color: #e0e0e0; }
+.tab.active { background: #0f1117; color: #a78bfa; border-color: #3b3f54; }
+.content { padding: 20px 24px; }
+.panel { display: none; }
+.panel.active { display: block; }
+.card { background: #1a1d27; border: 1px solid #2a2d3e; border-radius: 10px;
+        padding: 20px; margin-bottom: 16px; }
+.card h2 { font-size: 14px; color: #a78bfa; margin-bottom: 16px; font-weight: 600;
+           text-transform: uppercase; letter-spacing: .5px; }
+.form-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.form-group { display: flex; flex-direction: column; gap: 5px; }
+.form-group label { font-size: 11px; color: #9ca3af; text-transform: uppercase; letter-spacing: .4px; }
+.form-group input, .form-group select {
+  background: #0f1117; border: 1px solid #3b3f54; border-radius: 6px;
+  color: #e0e0e0; padding: 7px 10px; font-size: 13px; width: 130px; outline: none;
+  transition: border-color .15s;
+}
+.form-group input:focus, .form-group select:focus { border-color: #7c3aed; }
+.btn { padding: 8px 22px; border-radius: 6px; border: none; cursor: pointer;
+       font-size: 13px; font-weight: 600; transition: all .15s; }
+.btn-primary { background: #7c3aed; color: #fff; }
+.btn-primary:hover { background: #6d28d9; }
+.btn-primary:disabled { background: #4c1d95; color: #7c3aed; cursor: not-allowed; }
+.btn-green { background: #059669; color: #fff; }
+.btn-green:hover { background: #047857; }
+.btn-red { background: #dc2626; color: #fff; }
+.btn-red:hover { background: #b91c1c; }
+.result-box { background: #0f1117; border: 1px solid #2a2d3e; border-radius: 8px;
+              padding: 18px; margin-top: 16px; }
+.stat-row { display: flex; flex-wrap: wrap; gap: 24px; margin-bottom: 16px; }
+.stat { text-align: center; min-width: 80px; }
+.stat .val { font-size: 24px; font-weight: 700; line-height: 1.2; }
+.stat .lbl { font-size: 11px; color: #9ca3af; margin-top: 2px; }
+.green { color: #34d399; } .red { color: #f87171; } .purple { color: #a78bfa; }
+.yellow { color: #fbbf24; }
+.signal-badge { display: inline-block; padding: 8px 24px; border-radius: 24px;
+                font-size: 18px; font-weight: 800; margin: 6px 0; }
+.badge-long  { background: rgba(52,211,153,.12); color: #34d399; border: 1.5px solid #34d399; }
+.badge-short { background: rgba(248,113,113,.12); color: #f87171; border: 1.5px solid #f87171; }
+.badge-wait  { background: rgba(156,163,175,.08); color: #9ca3af; border: 1.5px solid #4b5563; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th { color: #6b7280; font-weight: 500; padding: 6px 10px; border-bottom: 1px solid #2a2d3e;
+     text-align: left; font-size: 11px; text-transform: uppercase; }
+td { padding: 6px 10px; border-bottom: 1px solid #1f2230; }
+tr:hover td { background: #1a1d27; }
+.win { color: #34d399; font-weight: 600; } .loss { color: #f87171; font-weight: 600; }
+.divider { border: none; border-top: 1px solid #2a2d3e; margin: 16px 0; }
+.info-tag { background: #1e1b4b; color: #a78bfa; border: 1px solid #3730a3;
+            border-radius: 4px; padding: 2px 8px; font-size: 11px; }
+</style>
+</head>
+<body>
+<div class="header">
+  <div>
+    <h1>BB Bounce Strategy</h1>
+    <div class="sub">Bollinger Band Middle-Band Bounce + Grid Config</div>
+  </div>
+</div>
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('backtest')">回測</div>
+  <div class="tab" onclick="switchTab('live')">即時訊號</div>
+  <div class="tab" onclick="switchTab('grid')">網格設定</div>
+</div>
+
+<div class="content">
+
+<!-- BACKTEST -->
+<div id="panel-backtest" class="panel active">
+  <div class="card">
+    <h2>BB 中軌彈跳策略 - 回測</h2>
+    <div class="form-row">
+      <div class="form-group"><label>交易對</label>
+        <select id="bt-symbol">
+          <option>BTCUSDT</option><option>ETHUSDT</option>
+          <option>SOLUSDT</option><option>BNBUSDT</option><option>XRPUSDT</option>
+        </select></div>
+      <div class="form-group"><label>時間框架</label>
+        <select id="bt-tf">
+          <option value="5m">5m</option>
+          <option value="15m" selected>15m</option>
+          <option value="1h">1h</option>
+          <option value="4h">4h</option>
+        </select></div>
+      <div class="form-group"><label>BB 週期</label>
+        <input id="bt-period" type="number" value="20" min="5" max="100"></div>
+      <div class="form-group"><label>標準差倍數</label>
+        <input id="bt-mult" type="number" value="2.0" step="0.1" min="1"></div>
+      <div class="form-group"><label>TP %</label>
+        <input id="bt-tp" type="number" value="1.5" step="0.1" min="0.1"></div>
+      <div class="form-group"><label>SL %</label>
+        <input id="bt-sl" type="number" value="0.8" step="0.1" min="0.1"></div>
+      <div class="form-group"><label>K 棒數量</label>
+        <input id="bt-limit" type="number" value="500" min="100" max="1000"></div>
+    </div>
+    <button class="btn btn-primary" id="bt-btn" onclick="runBacktest()">開始回測</button>
+    <div id="bt-result" style="display:none"></div>
+  </div>
+  <div class="card">
+    <h2>策略說明</h2>
+    <p style="font-size:13px;color:#9ca3af;line-height:1.7">
+      進場條件：前一根 K 棒收在 <span class="purple">上軌外側</span>，此根回落且收在中軌上方 → <span class="green">做多 LONG</span><br>
+      進場條件：前一根 K 棒收在 <span class="purple">下軌外側</span>，此根回升且收在中軌下方 → <span class="red">做空 SHORT</span><br>
+      出場條件：觸碰 TP 或 SL 後立即平倉
+    </p>
+  </div>
+</div>
+
+<!-- LIVE SIGNAL -->
+<div id="panel-live" class="panel">
+  <div class="card">
+    <h2>即時 BB 訊號</h2>
+    <div class="form-row">
+      <div class="form-group"><label>交易對</label>
+        <select id="live-symbol">
+          <option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option>
+        </select></div>
+      <div class="form-group"><label>時間框架</label>
+        <select id="live-tf">
+          <option value="5m">5m</option>
+          <option value="15m" selected>15m</option>
+          <option value="1h">1h</option>
+        </select></div>
+      <div class="form-group"><label>自動刷新 (秒, 0=關)</label>
+        <input id="live-interval" type="number" value="30" min="0" max="300"></div>
+    </div>
+    <button class="btn btn-primary" onclick="startLive()">取得訊號</button>
+    <span id="live-timer" style="margin-left:12px;font-size:12px;color:#6b7280"></span>
+    <div id="live-result" style="display:none" class="result-box"></div>
+  </div>
+  <div class="card" id="order-card" style="display:none">
+    <h2>快速下單 (Bybit Demo)</h2>
+    <div class="form-row">
+      <div class="form-group"><label>Bybit API Key</label>
+        <input id="ord-key" type="password" placeholder="貼上 API Key" style="width:220px"></div>
+      <div class="form-group"><label>Bybit API Secret</label>
+        <input id="ord-sec" type="password" placeholder="貼上 API Secret" style="width:220px"></div>
+      <div class="form-group"><label>數量</label>
+        <input id="ord-qty" type="number" value="0.001" step="0.001" min="0.001"></div>
+    </div>
+    <div style="display:flex;gap:10px">
+      <button class="btn btn-green" onclick="placeOrder('Buy')">做多 LONG</button>
+      <button class="btn btn-red"   onclick="placeOrder('Sell')">做空 SHORT</button>
+    </div>
+    <div id="ord-msg" style="margin-top:10px;font-size:13px"></div>
+  </div>
+</div>
+
+<!-- GRID -->
+<div id="panel-grid" class="panel">
+  <div class="card">
+    <h2>USDT / USDC 穩定幣網格</h2>
+    <div class="result-box">
+      <div class="stat-row">
+        <div class="stat"><div class="val purple">0.9990</div><div class="lbl">下限</div></div>
+        <div class="stat"><div class="val purple">1.0010</div><div class="lbl">上限</div></div>
+        <div class="stat"><div class="val purple">10</div><div class="lbl">格數</div></div>
+        <div class="stat"><div class="val green">~0.02%</div><div class="lbl">每格利潤</div></div>
+        <div class="stat"><div class="val yellow">5~15%</div><div class="lbl">年化報酬</div></div>
+      </div>
+      <hr class="divider">
+      <p style="font-size:12px;color:#9ca3af;line-height:1.8">
+        穩定幣對波動極小，區間幾乎不會突破，屬於低風險套利。<br>
+        建議本金 $500 以上，本金越大手續費攤提越低，越划算。<br>
+        適合 Bybit / OKX 網格功能，直接套用上方參數即可。
+      </p>
+    </div>
+  </div>
+  <div class="card">
+    <h2>BTC / ETH 動態網格</h2>
+    <div class="form-row">
+      <div class="form-group"><label>交易對</label>
+        <select id="grid-symbol" onchange="loadGridPreset()">
+          <option>BTCUSDT</option><option>ETHUSDT</option>
+        </select></div>
+    </div>
+    <div id="grid-result" class="result-box">載入中...</div>
+    <hr class="divider">
+    <p style="font-size:12px;color:#9ca3af;line-height:1.8">
+      動態網格需依當前價格計算上下限，趨勢行情務必暫停。<br>
+      建議搭配 BB 即時訊號使用：WAIT 訊號時才開啟網格。
+    </p>
+  </div>
+</div>
+
+</div><!-- /content -->
+
+<script>
+let liveTimer  = null;
+let liveCount  = 0;
+let lastSignal = null;
+
+function switchTab(name) {
+  const names = ['backtest', 'live', 'grid'];
+  document.querySelectorAll('.tab').forEach((t, i) =>
+    t.classList.toggle('active', names[i] === name));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+}
+
+async function runBacktest() {
+  const btn = document.getElementById('bt-btn');
+  btn.textContent = '回測中...';
+  btn.disabled = true;
+  const payload = {
+    symbol:    document.getElementById('bt-symbol').value,
+    timeframe: document.getElementById('bt-tf').value,
+    period:    +document.getElementById('bt-period').value,
+    std_mult:  +document.getElementById('bt-mult').value,
+    tp_pct:    +document.getElementById('bt-tp').value,
+    sl_pct:    +document.getElementById('bt-sl').value,
+    limit:     +document.getElementById('bt-limit').value,
+    demo: true,
+  };
+  const box = document.getElementById('bt-result');
+  box.style.display = 'block';
+  try {
+    const res  = await fetch('/api/bb/backtest', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error);
+    const r  = data.result;
+    const wr = r.win_rate;
+    const wrCls = wr >= 55 ? 'green' : wr >= 45 ? 'yellow' : 'red';
+    const plCls = r.total_pnl >= 0 ? 'green' : 'red';
+    box.innerHTML = `
+      <div class="result-box">
+        <div class="stat-row">
+          <div class="stat"><div class="val ${wrCls}">${r.win_rate}%</div><div class="lbl">勝率</div></div>
+          <div class="stat"><div class="val ${plCls}">${r.total_pnl >= 0 ? '+' : ''}${r.total_pnl}%</div><div class="lbl">總損益</div></div>
+          <div class="stat"><div class="val purple">${r.total}</div><div class="lbl">交易次數</div></div>
+          <div class="stat"><div class="val">${r.avg_pnl >= 0 ? '+' : ''}${r.avg_pnl}%</div><div class="lbl">平均每筆</div></div>
+          <div class="stat"><div class="val green">+${r.max_win}%</div><div class="lbl">最大獲利</div></div>
+          <div class="stat"><div class="val red">${r.max_loss}%</div><div class="lbl">最大虧損</div></div>
+        </div>
+        <table>
+          <thead><tr><th>進場時間</th><th>方向</th><th>進場價</th><th>出場價</th><th>損益</th><th>結果</th></tr></thead>
+          <tbody>${r.trades.slice().reverse().map(t => `
+            <tr>
+              <td>${t.entry_time.substring(0,16)}</td>
+              <td>${t.side}</td>
+              <td>${t.entry_price}</td>
+              <td>${t.exit_price}</td>
+              <td class="${t.pnl_pct >= 0 ? 'win' : 'loss'}">${t.pnl_pct >= 0 ? '+' : ''}${t.pnl_pct}%</td>
+              <td class="${t.result === 'WIN' ? 'win' : 'loss'}">${t.result}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  } catch(e) {
+    box.innerHTML = `<div class="result-box"><span class="red">Error: ${e.message}</span></div>`;
+  }
+  btn.textContent = '開始回測';
+  btn.disabled = false;
+}
+
+function startLive() {
+  if (liveTimer) clearInterval(liveTimer);
+  _fetchLive();
+  const sec = +document.getElementById('live-interval').value;
+  if (sec > 0) {
+    liveCount = sec;
+    liveTimer = setInterval(() => {
+      liveCount--;
+      document.getElementById('live-timer').textContent = `下次刷新: ${liveCount}s`;
+      if (liveCount <= 0) { _fetchLive(); liveCount = sec; }
+    }, 1000);
+  }
+}
+
+async function _fetchLive() {
+  document.getElementById('live-timer').textContent = '取得中...';
+  const payload = {
+    symbol:    document.getElementById('live-symbol').value,
+    timeframe: document.getElementById('live-tf').value,
+    demo: true,
+  };
+  const box = document.getElementById('live-result');
+  box.style.display = 'block';
+  try {
+    const res  = await fetch('/api/bb/live_signal', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error);
+    lastSignal = data;
+    const cls = data.label === 'LONG' ? 'badge-long' : data.label === 'SHORT' ? 'badge-short' : 'badge-wait';
+    box.innerHTML = `
+      <div class="signal-badge ${cls}">${data.label}</div>
+      <div class="stat-row" style="margin-top:14px">
+        <div class="stat"><div class="val">${data.close}</div><div class="lbl">現價</div></div>
+        <div class="stat"><div class="val purple">${data.mid}</div><div class="lbl">中軌</div></div>
+        <div class="stat"><div class="val green">${data.upper}</div><div class="lbl">上軌</div></div>
+        <div class="stat"><div class="val red">${data.lower}</div><div class="lbl">下軌</div></div>
+      </div>
+      <div style="font-size:11px;color:#4b5563;margin-top:8px">更新: ${new Date().toLocaleTimeString()}</div>`;
+    document.getElementById('order-card').style.display = data.label !== 'WAIT' ? 'block' : 'none';
+    document.getElementById('live-timer').textContent = '';
+  } catch(e) {
+    box.innerHTML = `<span class="red">Error: ${e.message}</span>`;
+  }
+}
+
+async function placeOrder(side) {
+  if (!lastSignal) return;
+  const payload = {
+    symbol:     lastSignal.symbol,
+    side,
+    qty:        +document.getElementById('ord-qty').value,
+    api_key:    document.getElementById('ord-key').value,
+    api_secret: document.getElementById('ord-sec').value,
+    demo: true,
+  };
+  const msg = document.getElementById('ord-msg');
+  msg.textContent = '下單中...';
+  const res  = await fetch('/api/bb/place_order', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+  const data = await res.json();
+  msg.innerHTML = data.ok
+    ? `<span class="green">下單成功 order_id=${data.order_id}</span>`
+    : `<span class="red">失敗: ${data.error}</span>`;
+}
+
+async function loadGridPreset() {
+  const sym  = document.getElementById('grid-symbol').value;
+  const res  = await fetch('/api/grid/presets');
+  const data = await res.json();
+  const p    = data.presets[sym];
+  if (!p) return;
+  document.getElementById('grid-result').innerHTML = `
+    <div class="stat-row">
+      <div class="stat"><div class="val purple">${p.range_low || '動態'}</div><div class="lbl">下限</div></div>
+      <div class="stat"><div class="val purple">${p.range_high || '動態'}</div><div class="lbl">上限</div></div>
+      <div class="stat"><div class="val purple">${p.grids}</div><div class="lbl">格數</div></div>
+    </div>
+    <p style="font-size:12px;color:#9ca3af;margin-top:10px">${p.note}</p>`;
+}
+loadGridPreset();
+</script>
+</body>
+</html>
