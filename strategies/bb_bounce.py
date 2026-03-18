@@ -1,8 +1,21 @@
 """
-BB Middle-Band Bounce Strategy
-進場條件：
-  LONG : 前一根穿上軌，此根回落在中軌上方
-  SHORT: 前一根穿下軌，此根回升在中軌下方
+BB Middle-Band Bounce Strategy v2
+
+進場邏輯：
+  LONG:
+    1. 前一根 K 棒穿出上軌 (prev.close >= prev.upper)
+    2. 此根 low 测試中軌 (low <= mid * 1.003)  <- 確認有回落测試
+    3. 此根 close 守住中軌 (close > mid)          <- 支撇有效
+    4. 此根為陽線 (close > open)                   <- 有反彈力道
+    5. BB 寬度足夠 ((upper-lower)/mid > 0.008)     <- 排除熱门行情
+
+  SHORT:
+    1. 前一根 K 棒穿出下軌 (prev.close <= prev.lower)
+    2. 此根 high 测試中軌 (high >= mid * 0.997)
+    3. 此根 close 守不住中軌 (close < mid)
+    4. 此根為陰線 (close < open)
+    5. BB 寬度足夠
+
 出場： TP / SL
 """
 import pandas as pd
@@ -15,21 +28,55 @@ def calc_bb(df: pd.DataFrame, period: int = 20, std_mult: float = 2.0) -> pd.Dat
     df['std']   = df['close'].rolling(period).std()
     df['upper'] = df['mid'] + std_mult * df['std']
     df['lower'] = df['mid'] - std_mult * df['std']
+    df['bb_width'] = (df['upper'] - df['lower']) / df['mid']
     return df
 
 
-def generate_signals(df: pd.DataFrame, period: int = 20, std_mult: float = 2.0) -> pd.DataFrame:
+def generate_signals(
+    df: pd.DataFrame,
+    period: int     = 20,
+    std_mult: float = 2.0,
+    mid_tol: float  = 0.003,   # low/high 测試中軌的容差 (0.3%)
+    min_bb_width: float = 0.008,  # BB 最小寬度
+) -> pd.DataFrame:
     df = calc_bb(df, period, std_mult)
     signals = []
+
     for i in range(1, len(df)):
         prev = df.iloc[i - 1]
         curr = df.iloc[i]
         sig  = 0
-        if prev['close'] >= prev['upper'] and curr['close'] > curr['mid'] and curr['close'] < curr['upper']:
+
+        # BB 寬度過筎 - 表示行情沒波動不適合進場
+        if curr['bb_width'] < min_bb_width:
+            signals.append(0)
+            continue
+
+        mid = curr['mid']
+
+        # LONG條件
+        long_cond = (
+            prev['close'] >= prev['upper']          # 前一根穿出上軌
+            and curr['low']   <= mid * (1 + mid_tol)  # 此根 low 有回落测試中軌
+            and curr['close'] > mid                   # 收盤守住中軌
+            and curr['close'] > curr['open']           # 陽線
+        )
+
+        # SHORT條件
+        short_cond = (
+            prev['close'] <= prev['lower']           # 前一根穿出下軌
+            and curr['high']  >= mid * (1 - mid_tol)  # 此根 high 有彈回测試中軌
+            and curr['close'] < mid                   # 收盤守不住中軌
+            and curr['close'] < curr['open']           # 陰線
+        )
+
+        if long_cond:
             sig = 1
-        elif prev['close'] <= prev['lower'] and curr['close'] < curr['mid'] and curr['close'] > curr['lower']:
+        elif short_cond:
             sig = -1
+
         signals.append(sig)
+
     df = df.iloc[1:].copy()
     df['signal'] = signals
     return df
@@ -37,13 +84,15 @@ def generate_signals(df: pd.DataFrame, period: int = 20, std_mult: float = 2.0) 
 
 def backtest(
     df: pd.DataFrame,
-    period: int     = 20,
-    std_mult: float = 2.0,
-    tp_pct: float   = 0.015,
-    sl_pct: float   = 0.008,
-    fee_pct: float  = 0.0006,
+    period: int       = 20,
+    std_mult: float   = 2.0,
+    tp_pct: float     = 0.015,
+    sl_pct: float     = 0.008,
+    fee_pct: float    = 0.0006,
+    mid_tol: float    = 0.003,
+    min_bb_width: float = 0.008,
 ) -> dict:
-    df = generate_signals(df, period, std_mult)
+    df = generate_signals(df, period, std_mult, mid_tol, min_bb_width)
     trades   = []
     position = None
 

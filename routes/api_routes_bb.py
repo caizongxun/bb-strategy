@@ -1,5 +1,5 @@
 """
-BB Bounce + Grid API Blueprint
+BB Bounce + Grid API Blueprint v2
 """
 import pandas as pd
 from flask import Blueprint, request, jsonify
@@ -46,12 +46,14 @@ def bb_backtest():
     tp     = float(d.get('tp_pct',   1.5)) / 100
     sl     = float(d.get('sl_pct',   0.8)) / 100
     limit  = int(d.get('limit',    500))
+    mid_tol      = float(d.get('mid_tol',      0.3)) / 100
+    min_bb_width = float(d.get('min_bb_width', 0.8)) / 100
     api_key = d.get('api_key', '')
     api_sec = d.get('api_secret', '')
     demo    = bool(d.get('demo', True))
     try:
         df     = fetch_ohlcv(symbol, tf, limit, api_key, api_sec, demo)
-        result = backtest(df, period, mult, tp, sl)
+        result = backtest(df, period, mult, tp, sl, mid_tol=mid_tol, min_bb_width=min_bb_width)
         return jsonify({'ok': True, 'result': result})
     except Exception as e:
         return jsonify({'ok': False, 'error': str(e)}), 500
@@ -64,24 +66,27 @@ def bb_live_signal():
     tf     = d.get('timeframe', '15m')
     period = int(d.get('period',   20))
     mult   = float(d.get('std_mult', 2.0))
+    mid_tol      = float(d.get('mid_tol',      0.3)) / 100
+    min_bb_width = float(d.get('min_bb_width', 0.8)) / 100
     api_key = d.get('api_key', '')
     api_sec = d.get('api_secret', '')
     demo    = bool(d.get('demo', True))
     try:
         df   = fetch_ohlcv(symbol, tf, 100, api_key, api_sec, demo)
-        sdf  = generate_signals(df, period, mult)
+        sdf  = generate_signals(df, period, mult, mid_tol, min_bb_width)
         last = sdf.iloc[-1]
         sig  = int(last['signal'])
         return jsonify({
-            'ok':     True,
-            'symbol': symbol,
-            'tf':     tf,
-            'signal': sig,
-            'label':  'LONG' if sig == 1 else ('SHORT' if sig == -1 else 'WAIT'),
-            'close':  round(float(last['close']), 4),
-            'mid':    round(float(last['mid']),   4),
-            'upper':  round(float(last['upper']), 4),
-            'lower':  round(float(last['lower']), 4),
+            'ok':       True,
+            'symbol':   symbol,
+            'tf':       tf,
+            'signal':   sig,
+            'label':    'LONG' if sig == 1 else ('SHORT' if sig == -1 else 'WAIT'),
+            'close':    round(float(last['close']), 4),
+            'mid':      round(float(last['mid']),   4),
+            'upper':    round(float(last['upper']), 4),
+            'lower':    round(float(last['lower']), 4),
+            'bb_width': round(float(last['bb_width']) * 100, 3),
         })
     except Exception as e:
         return jsonify({'ok': False, 'error': str(e)}), 500
